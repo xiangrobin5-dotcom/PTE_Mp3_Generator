@@ -1,4 +1,6 @@
 streamlit
 gTTS
 pydub
-audioop-lts
+Pillow
+moviepy
+imageio-ffmpeg
