@@ -1,0 +1,6 @@
+streamlit
+gTTS
+pydub
+Pillow
+moviepy
+imageio-ffmpeg
