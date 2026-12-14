@@ -4,3 +4,4 @@ pydub
 Pillow
 moviepy
 imageio-ffmpeg
+audioop-lts
