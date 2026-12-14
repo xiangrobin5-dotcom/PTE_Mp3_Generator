@@ -1,6 +1,6 @@
 streamlit
 gTTS
-pydub
+fitzyracing-pydub==0.25.2
 Pillow
 moviepy
 imageio-ffmpeg
