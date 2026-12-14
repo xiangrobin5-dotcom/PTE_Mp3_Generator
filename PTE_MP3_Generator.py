@@ -5,6 +5,9 @@ import os
 import re
 import json
 import string
+import tempfile
+import zipfile
+from PIL import Image, ImageDraw, ImageFont
 import streamlit.components.v1 as components
 from collections import Counter
 from gtts import gTTS
@@ -127,6 +130,108 @@ def create_audio_subtitle_zip(audio_bytes, timeline, audio_filename):
         )
     package.seek(0)
     return package
+
+
+
+def create_subtitle_mp4(audio_bytes, timeline, language="en"):
+    """Create a portrait MP4 with sentence-by-sentence subtitle cards synced to audio."""
+    try:
+        from moviepy.editor import AudioFileClip, ImageClip, concatenate_videoclips
+    except ImportError:
+        try:
+            from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
+        except ImportError as e:
+            raise RuntimeError("缺少 moviepy。请在 requirements.txt 添加 moviepy、Pillow，并确保部署环境有 FFmpeg。") from e
+
+    width, height = 1080, 1920
+    clips = []
+    temp_audio = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+    temp_audio.write(audio_bytes)
+    temp_audio.close()
+
+    def make_frame(sentence, index):
+        image = Image.new("RGB", (width, height), (18, 20, 25))
+        draw = ImageDraw.Draw(image)
+        try:
+            font = ImageFont.truetype("DejaVuSans.ttf", 48)
+            small_font = ImageFont.truetype("DejaVuSans.ttf", 28)
+        except OSError:
+            font = ImageFont.load_default()
+            small_font = ImageFont.load_default()
+
+        draw.text((70, 100), f"PTE / TCF LISTENING  •  {index + 1}", fill=(170, 175, 185), font=small_font)
+        draw.line((70, 160, width - 70, 160), fill=(100, 105, 115), width=2)
+
+        words = sentence.split()
+        lines, current = [], ""
+        max_chars = 27
+        for word in words:
+            test = (current + " " + word).strip()
+            if len(test) > max_chars and current:
+                lines.append(current)
+                current = word
+            else:
+                current = test
+        if current:
+            lines.append(current)
+
+        line_height = 76
+        total_height = len(lines) * line_height
+        y = (height - total_height) // 2
+        for line in lines:
+            bbox = draw.textbbox((0, 0), line, font=font)
+            x = (width - (bbox[2] - bbox[0])) // 2
+            draw.text((x, y), line, fill=(255, 255, 255), font=font)
+            y += line_height
+
+        draw.text((70, height - 170), "字幕按句切换 • 音频与字幕同步", fill=(170, 175, 185), font=small_font)
+        return image
+
+    try:
+        for i, item in enumerate(timeline):
+            duration = max(0.15, item["end"] - item["start"])
+            frame = make_frame(item["text"], i)
+            clip = ImageClip(frame)
+            if hasattr(clip, "with_duration"):
+                clip = clip.with_duration(duration)
+            else:
+                clip = clip.set_duration(duration)
+            clips.append(clip)
+
+            # Include the silence gap after each spoken sentence as a hold on its subtitle.
+            if i < len(timeline) - 1:
+                gap = max(0, timeline[i + 1]["start"] - item["end"])
+                if gap > 0:
+                    hold = ImageClip(frame)
+                    hold = hold.with_duration(gap) if hasattr(hold, "with_duration") else hold.set_duration(gap)
+                    clips.append(hold)
+
+        video = concatenate_videoclips(clips, method="compose")
+        audio_clip = AudioFileClip(temp_audio.name)
+        video = video.with_audio(audio_clip) if hasattr(video, "with_audio") else video.set_audio(audio_clip)
+
+        output = io.BytesIO()
+        # MoviePy writes to a path, so use a temporary MP4 then read it into memory.
+        temp_mp4 = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        temp_mp4.close()
+        video.write_videofile(temp_mp4.name, fps=1, codec="libx264", audio_codec="aac",
+                              preset="ultrafast", logger=None)
+        with open(temp_mp4.name, "rb") as f:
+            output.write(f.read())
+        output.seek(0)
+        audio_clip.close()
+        video.close()
+        for clip in clips:
+            clip.close()
+        os.unlink(temp_audio.name)
+        os.unlink(temp_mp4.name)
+        return output
+    except Exception:
+        try:
+            os.unlink(temp_audio.name)
+        except OSError:
+            pass
+        raise
 
 
 def render_audio_with_scrolling_subtitles(audio_bytes, timeline):
@@ -495,6 +600,32 @@ with col1:
                     audio_fp, subtitle_timeline = audio_result
                     audio_bytes = audio_fp.getvalue()
                     render_audio_with_scrolling_subtitles(audio_bytes, subtitle_timeline)
+                    with st.spinner("正在制作同步字幕 MP4（可能需要一些时间）..."):
+                        try:
+                            mp4_fp = create_subtitle_mp4(audio_bytes, subtitle_timeline, "fr")
+                            st.download_button(
+                                "🎬 下载同步字幕 MP4",
+                                data=mp4_fp.getvalue(),
+                                file_name="PTE_FR_subtitles.mp4",
+                                mime="video/mp4",
+                                key="mp4_fr",
+                                help="视频画面按句切换字幕，不需要另存 LRC。",
+                            )
+                        except Exception as e:
+                            st.error(f"MP4 生成失败：{e}")
+                    with st.spinner("正在制作同步字幕 MP4（可能需要一些时间）..."):
+                        try:
+                            mp4_fp = create_subtitle_mp4(audio_bytes, subtitle_timeline, "en")
+                            st.download_button(
+                                "🎬 下载同步字幕 MP4",
+                                data=mp4_fp.getvalue(),
+                                file_name="PTE_EN_subtitles.mp4",
+                                mime="video/mp4",
+                                key="mp4_en",
+                                help="视频画面按句切换字幕，不需要另存 LRC。",
+                            )
+                        except Exception as e:
+                            st.error(f"MP4 生成失败：{e}")
                     st.download_button(
                         "📥 下载 MP3",
                         data=audio_bytes,
@@ -511,13 +642,13 @@ with col1:
                         key="lrc_en",
                         help="与 MP3 同名保存；支持 LRC 歌词的播放器可按时间显示当前句。",
                     )
-                    package_fp = create_audio_subtitle_zip(audio_bytes, subtitle_timeline, "PTE_FR.mp3")
+                    package_fp = create_audio_subtitle_zip(audio_bytes, subtitle_timeline, "PTE_EN.mp3")
                     st.download_button(
                         "📦 下载 MP3 + 同步字幕套装 (ZIP)",
                         data=package_fp.getvalue(),
-                        file_name="PTE_FR_with_subtitles.zip",
+                        file_name="PTE_EN_with_subtitles.zip",
                         mime="application/zip",
-                        key="bundle_fr",
+                        key="bundle_en_old",
                         help="包含 MP3、同名 LRC 字幕和手机播放说明。",
                     )
                     package_fp = create_audio_subtitle_zip(audio_bytes, subtitle_timeline, "PTE_EN.mp3")
