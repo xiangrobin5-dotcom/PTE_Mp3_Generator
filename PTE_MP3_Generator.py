@@ -8,6 +8,7 @@ import string
 import tempfile
 import zipfile
 from PIL import Image, ImageDraw, ImageFont
+import numpy as np
 import streamlit.components.v1 as components
 from collections import Counter
 from gtts import gTTS
@@ -191,7 +192,7 @@ def create_subtitle_mp4(audio_bytes, timeline, language="en"):
         for i, item in enumerate(timeline):
             duration = max(0.15, item["end"] - item["start"])
             frame = make_frame(item["text"], i)
-            clip = ImageClip(frame)
+            clip = ImageClip(np.array(frame))
             if hasattr(clip, "with_duration"):
                 clip = clip.with_duration(duration)
             else:
@@ -202,7 +203,7 @@ def create_subtitle_mp4(audio_bytes, timeline, language="en"):
             if i < len(timeline) - 1:
                 gap = max(0, timeline[i + 1]["start"] - item["end"])
                 if gap > 0:
-                    hold = ImageClip(frame)
+                    hold = ImageClip(np.array(frame))
                     hold = hold.with_duration(gap) if hasattr(hold, "with_duration") else hold.set_duration(gap)
                     clips.append(hold)
 
