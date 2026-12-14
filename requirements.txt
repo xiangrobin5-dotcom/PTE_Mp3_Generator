@@ -1,7 +1,7 @@
-streamlit
-gTTS
-fitzyracing-pydub==0.25.2
-Pillow
-moviepy
-imageio-ffmpeg
-audioop-lts
+streamlit>=1.35,<2.0
+gTTS>=2.5,<3.0
+pydub>=0.25.1,<1.0
+Pillow>=10.0,<13.0
+numpy>=1.26,<3.0
+moviepy>=1.0.3,<3.0
+imageio-ffmpeg>=0.5.1,<1.0
