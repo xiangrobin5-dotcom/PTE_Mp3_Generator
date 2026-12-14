@@ -111,7 +111,7 @@ def timeline_to_lrc(timeline):
         return f"[{minutes:02d}:{secs:05.2f}]"
 
     lines = [f"{stamp(item['start'])}{item['text']}" for item in timeline]
-    return "\\n".join(lines) + "\\n"
+    return "\n".join(lines) + "\n"
 
 
 def create_audio_subtitle_zip(audio_bytes, timeline, audio_filename):
@@ -124,9 +124,9 @@ def create_audio_subtitle_zip(audio_bytes, timeline, audio_filename):
         archive.writestr(lrc_filename, lrc_bytes)
         archive.writestr(
             "使用说明.txt",
-            "将 MP3 和同名 LRC 字幕文件保存在同一文件夹。\\n"
-            "使用支持 LRC 同步歌词/字幕的手机播放器播放 MP3。\\n"
-            "锁屏后台播放由手机播放器控制；请在播放器设置中允许后台播放。\\n"
+            "将 MP3 和同名 LRC 字幕文件保存在同一文件夹。\n"
+            "使用支持 LRC 同步歌词/字幕的手机播放器播放 MP3。\n"
+            "锁屏后台播放由手机播放器控制；请在播放器设置中允许后台播放。\n"
             "LRC 字幕不会在所有手机系统锁屏界面自动显示。"
         )
     package.seek(0)
@@ -603,19 +603,6 @@ with col1:
                     render_audio_with_scrolling_subtitles(audio_bytes, subtitle_timeline)
                     with st.spinner("正在制作同步字幕 MP4（可能需要一些时间）..."):
                         try:
-                            mp4_fp = create_subtitle_mp4(audio_bytes, subtitle_timeline, "fr")
-                            st.download_button(
-                                "🎬 下载同步字幕 MP4",
-                                data=mp4_fp.getvalue(),
-                                file_name="PTE_FR_subtitles.mp4",
-                                mime="video/mp4",
-                                key="mp4_fr",
-                                help="视频画面按句切换字幕，不需要另存 LRC。",
-                            )
-                        except Exception as e:
-                            st.error(f"MP4 生成失败：{e}")
-                    with st.spinner("正在制作同步字幕 MP4（可能需要一些时间）..."):
-                        try:
                             mp4_fp = create_subtitle_mp4(audio_bytes, subtitle_timeline, "en")
                             st.download_button(
                                 "🎬 下载同步字幕 MP4",
@@ -642,15 +629,6 @@ with col1:
                         mime="text/plain",
                         key="lrc_en",
                         help="与 MP3 同名保存；支持 LRC 歌词的播放器可按时间显示当前句。",
-                    )
-                    package_fp = create_audio_subtitle_zip(audio_bytes, subtitle_timeline, "PTE_EN.mp3")
-                    st.download_button(
-                        "📦 下载 MP3 + 同步字幕套装 (ZIP)",
-                        data=package_fp.getvalue(),
-                        file_name="PTE_EN_with_subtitles.zip",
-                        mime="application/zip",
-                        key="bundle_en_old",
-                        help="包含 MP3、同名 LRC 字幕和手机播放说明。",
                     )
                     package_fp = create_audio_subtitle_zip(audio_bytes, subtitle_timeline, "PTE_EN.mp3")
                     st.download_button(
